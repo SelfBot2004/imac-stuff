@@ -12,10 +12,17 @@ This dry-run reads the local Git commit and optionally one small local receipt. 
 
 1. Sign in graphically to a dedicated, standard macOS account. Do not use sudo or the owner's normal login.
 2. From the desired workspace, run the official repo helper with `./imac-helper install`. It places one owner-only helper copy and one per-user LaunchAgent. It takes effect at the next graphical login. Use `./imac-helper install --open-chatgpt` instead only if you explicitly want a browser tab to open on **each** graphical login. It can open only `https://chatgpt.com/`; it cannot enter passwords, open a particular account or start a build.
-3. After the next login from Terminal in that account, `./imac-helper status` shows its last snapshot and time. `./imac-helper uninstall` removes the agent, helper and current status without altering the checkout. Uninstall before reinstalling with different options.
+3. After the next login from Terminal in that account, `./imac-helper status` shows its last snapshot and time. `./imac-helper uninstall` removes the agent, helper and current status without altering the checkout. Re-running the same install is a no-op; uninstall explicitly before changing options or replacing the helper.
 
-Status is a single overwritten file, not a growing log. No automatic login, account changes, credentials, exposed ports, remote command execution, downloads or wake commands. No physical iMac has been touched. Even green hosted checks validate only the dry-run contract; owner-approved login and uninstall checks on macOS remain separate.
+Status is a single overwritten file, not a growing log. No automatic login, account changes, credentials, exposed ports, remote command execution, downloads or wake commands. No physical iMac has been touched. Hosted checks cover dry-run, plist validity and temporary-home installer behavior. Owner-approved graphical login and uninstall checks on a real iMac remain separate.
 
 ## Sleep and wake
 
 Apple's [Wake for network access](https://support.apple.com/en-gb/guide/mac-help/mh27905/mac) covers accessing supported **shared resources** and periodic visibility. It is not a promise of browser or builder activity while the machine sleeps, not a replacement for graphical sign-in, and not proof of remote reachability from outside the home. The [per-user LaunchAgent](https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/CreatingLaunchdJobs.html) runs in a login session; it does not wake a Mac, unlock its screen or run before graphical login. Treat asleep, powered off and no active graphical login as unavailable for the helper. For unattended builds, use a cloud runner or arrange an awake, authorised build account. Any owner-approved Energy settings change is separate; [Apple's desktop sleep/wake settings](https://support.apple.com/en-gb/guide/mac-help/-mchle41a6ccd/mac).
+
+## Owner-approved Mac acceptance (not done remotely)
+
+- First verify `./imac-helper check` in the dedicated standard account. Confirm the owner explicitly agrees before any login item change.
+- Install once without browser launch, then run the identical install again. Confirm it reports already configured without replacing the files. Sign out and back in normally, then check `./imac-helper status` for the new timestamp and expected HEAD/receipt.
+- Review **System Settings → General → Login Items & Extensions**, if available on the Mac. Do not change system sharing, account or energy settings as part of this test.
+- Run `./imac-helper uninstall`, sign out and back in, and confirm the status is absent and the check still works manually. A verified hosted plist does not test the real user session.

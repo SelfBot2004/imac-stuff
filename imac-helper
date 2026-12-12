@@ -47,6 +47,62 @@ snapshot() {
   printf 'Checked (UTC): %s\nCommit: %s\nLocal build receipt: %s\n' "$(date -u +'%Y-%m-%dT%H:%M:%SZ')" "$head" "$result"
 }
 xml() { printf '%s' "$1" | sed 's/\&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g'; }
+render_agent_plist() {
+  local workdir="$1" open_browser="$2"
+  cat <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>Label</key><string>$label</string>
+<key>ProgramArguments</key><array>
+<string>$(xml "$state/imac-helper")</string><string>login-check</string>
+<string>$(xml "$workdir")</string><string>$open_browser</string>
+</array>
+<key>RunAtLoad</key><true/>
+</dict></plist>
+EOF
+}
+validate_plist() { /usr/bin/plutil -lint "$1" >/dev/null; }
+publish_file() { [[ ! -e "$2" && ! -L "$2" ]] && /bin/mv -n "$1" "$2" && [[ ! -e "$1" ]]; }
+install_agent() (
+  local workdir="$1" open_browser="$2" script="$3" helper="$state/imac-helper"
+  local lock="$state/.install-lock" temp="" temp_helper="" owned_helper=no
+  [[ ! -L "$HOME/Library" && ! -L "$HOME/Library/LaunchAgents" ]] || die "Refusing redirected agent directory."
+  private_state
+  mkdir "$lock" || die "Another install may be running. No files were replaced."
+  cleanup_install() {
+    [[ -z "$temp" ]] || rm -f "$temp"
+    [[ -z "$temp_helper" ]] || rm -f "$temp_helper"
+    if [[ "$owned_helper" = yes ]]; then rm -f "$helper"; fi
+    rmdir "$lock" 2>/dev/null || true
+  }
+  trap cleanup_install EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  mkdir -p "$HOME/Library/LaunchAgents"
+  [[ ! -L "$agent" && ! -L "$helper" ]] || die "Refusing redirected agent or helper file."
+  temp="$(mktemp "$HOME/Library/LaunchAgents/.$label.XXXXXX")"
+  render_agent_plist "$workdir" "$open_browser" > "$temp"
+  validate_plist "$temp"
+  if [[ -e "$agent" || -e "$helper" ]]; then
+    if [[ -f "$agent" && -f "$helper" ]] && cmp -s "$temp" "$agent" && cmp -s "$script" "$helper"; then
+      printf "%s\n" "Already configured with these settings. No files changed."
+      exit 0
+    fi
+    die "Different or incomplete setup exists. Uninstall explicitly before reinstalling."
+  fi
+  temp_helper="$(mktemp "$state/.helper.XXXXXX")"
+  /usr/bin/install -m 700 "$script" "$temp_helper"
+  publish_file "$temp_helper" "$helper" || die "Helper appeared during install. No existing file was replaced."
+  owned_helper=yes
+  # Do not interrupt the final rename/commit transition with a recoverable signal.
+  trap '' INT TERM
+  publish_file "$temp" "$agent" || die "Agent could not be placed. New helper rolled back."
+  owned_helper=no
+  printf "%s\n" "Installed for your next graphical login. Run ./imac-helper uninstall to remove it."
+)
+
+if [[ "${BASH_SOURCE[0]}" = "$0" ]]; then
 [[ $# -ge 1 ]] || die 'Usage: ./imac-helper check | install [--open-chatgpt] | status | uninstall'
 command="$1"; shift
 case "$command" in
@@ -68,31 +124,7 @@ case "$command" in
     workdir="$(pwd -P)"
     [[ -n "$(/usr/bin/git -C "$workdir" rev-parse --verify HEAD 2>/dev/null || true)" ]] ||
       die "Run install from the trusted repository or workspace you want checked."
-    [[ ! -L "$HOME/Library" && ! -L "$HOME/Library/LaunchAgents" ]] || die "Refusing redirected agent directory."
-    [[ ! -e "$agent" && ! -L "$agent" ]] || die "Already set up. Uninstall before reinstalling."
-    private_state
-    mkdir -p "$HOME/Library/LaunchAgents"
-    [[ ! -e "$state/imac-helper" && ! -L "$state/imac-helper" ]] || die "Helper file already present; uninstall first."
-    temp="$(mktemp "$HOME/Library/LaunchAgents/.$label.XXXXXX")"
-    trap 'rm -f "$temp"; rm -f "$state/imac-helper"' EXIT
-    /usr/bin/install -m 700 "$0" "$state/imac-helper"
-    cat > "$temp" <<EOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-<key>Label</key><string>$label</string>
-<key>ProgramArguments</key><array>
-<string>$(xml "$state/imac-helper")</string><string>login-check</string>
-<string>$(xml "$workdir")</string><string>$open_browser</string>
-</array>
-<key>RunAtLoad</key><true/>
-</dict></plist>
-EOF
-    /usr/bin/plutil -lint "$temp"
-    /bin/mv -n "$temp" "$agent"
-    [[ ! -e "$temp" ]] || die "Agent file appeared during install. No existing file was replaced."
-    trap - EXIT
-    printf '%s\n' "Installed for your next graphical login. Run ./imac-helper uninstall to remove it."
+    install_agent "$workdir" "$open_browser" "${BASH_SOURCE[0]}"
     ;;
   login-check)
     mac_account
@@ -119,3 +151,5 @@ EOF
     ;;
   *) die 'Usage: ./imac-helper check | install [--open-chatgpt] | status | uninstall';;
 esac
+
+fi

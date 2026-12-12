@@ -18,3 +18,6 @@ jobs:
           persist-credentials: false
       - name: Run portable receipt and no-write checks
         run: bash tests/smoke.sh
+
+      - name: Lint and test installer in a fake home (no registration)
+        run: bash tests/install-fake-home.sh
