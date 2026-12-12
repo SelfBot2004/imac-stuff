@@ -1,5 +1,7 @@
 # iMac build host
 
+**Latest timing:** 18:00 UK is the progress goal; development continues until 21:30 UK. Begin no new work at cutoff. The separate Digihome fallback stays a conditional one-off.
+
 A small, opt-in user-session helper for a dedicated macOS development account, plus a checklist for using the iMac as a build/test host. Nothing in this repo has been installed on a real iMac. The computer owner's permission is required before installing the helper, changing settings, or enabling remote access. Do not use the owner's normal login.
 
 ## MVP and behaviour
@@ -16,8 +18,8 @@ A small, opt-in user-session helper for a dedicated macOS development account, p
 | 15:30–16:15 | Stage startup health checker, dry-run, and dedicated-account setup doc. | If Mac absent, implement platform-independent argument/policy tests using a temporary fake home and mocked tools. | Fresh dry-run does not touch login settings, network or shared files. |
 | 16:15–17:15 | Add opt-in LaunchAgent installer, bounded logging and uninstall/rollback. | If macOS tools unavailable, validate plist schema and shell in hosted CI; defer real launchctl acceptance. | No sudo; rerun is idempotent; uninstall only removes the job's own files. |
 | 17:15–18:15 | Record awake, locked, sleep, reconnect and power-loss test procedure. Use first-party Mac and ChatGPT tools where permitted. | Without hardware or permission, write a no-changes checklist and make remote setup an explicit manual gate. Do not expose ports or configure someone else's account. | Distinguish awake reconnect, waking from sleep and reboot. Don't call mocked wake a hardware pass. |
-| 18:15–19:10 | Validate candidate with valid/missing home paths, unwritable log target and repeated invocation. Prepare a small build-host smoke check. | Harden failure messages/capped files, check installer rollback, or finish the backup cloud instructions. | Reversible dry-run, exact tests and limitations documented in the repo. |
-| 19:10–19:30 | Freeze new features, verify candidate and deliver clear setup/blocked status. | If no device, report host checks and next step without promising a working connection. | No installation or permission changes without consent. |
+| 18:15–21:10 | Validate candidate with valid/missing home paths, unwritable log target and repeated invocation. Prepare a small build-host smoke check. | Harden failure messages/capped files, check installer rollback, or finish the backup cloud instructions. | Reversible dry-run, exact tests and limitations documented in the repo. |
+| 21:10–21:30 | Freeze new features, verify candidate and deliver clear setup/blocked status. | If no device, report host checks and next step without promising a working connection. | No installation or permission changes without consent. |
 
 ## Remote wake is a separate capability
 
