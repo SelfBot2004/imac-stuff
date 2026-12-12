@@ -1,0 +1,20 @@
+name: iMac helper dry-run QA
+on:
+  push:
+    branches: ['work/imac-helper-mvp']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  dry-run:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          persist-credentials: false
+      - name: Run portable receipt and no-write checks
+        run: bash tests/smoke.sh

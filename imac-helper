@@ -1,0 +1,121 @@
+#!/bin/bash
+# MobTube-independent local iMac status helper. All write operations require macOS.
+set -euo pipefail
+umask 077
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+unset BASH_ENV ENV CDPATH GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_CONFIG GIT_CONFIG_COUNT
+export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_OPTIONAL_LOCKS=0
+label="com.selfbot2004.imac-status"
+state="$HOME/Library/Application Support/iMacStuff"
+agent="$HOME/Library/LaunchAgents/$label.plist"
+domain="gui/$(id -u)"
+die() { printf '%s\n' "$*" >&2; exit 1; }
+mac_account() {
+  [[ "$(uname -s)" = Darwin ]] || die "Install and uninstall require macOS."
+  [[ "$(id -u)" != 0 ]] || die "Use your dedicated standard account, without sudo."
+  case " $(id -Gn) " in *" admin "*) die "Use a dedicated standard account, not an administrator.";; esac
+}
+private_state() {
+  [[ ! -L "$HOME/Library" && ! -L "$HOME/Library/Application Support" && ! -L "$state" ]] ||
+    die "Refusing redirected state directory."
+  mkdir -p "$state"
+  chmod 700 "$state"
+}
+snapshot() {
+  local folder="$1" head receipt extra="" first="missing" result="missing"
+  head="$(/usr/bin/git -c core.fsmonitor=false -C "$folder" rev-parse --verify HEAD 2>/dev/null || true)"
+  case "$head" in ""|*[!0-9a-f]*) head="unavailable";; esac
+  if [[ "$head" != unavailable && ( ${#head} = 40 || ${#head} = 64 ) ]]; then
+    receipt="$folder/.build-result"
+    if [[ -f "$receipt" && ! -L "$receipt" ]]; then
+      if [[ "$(wc -c < "$receipt")" -le 80 ]]; then
+        {
+          IFS= read -r first || true
+          if IFS= read -r extra || [[ -n "$extra" ]]; then first=""; fi
+        } < "$receipt"
+        case "$first" in
+          "passed $head") result="passed";;
+          "failed $head") result="failed";;
+          *) result="invalid-or-stale";;
+        esac
+      else result="invalid-or-stale"; fi
+    fi
+  else
+    head="unavailable"
+    result="not-a-git-checkout"
+  fi
+  printf 'Checked (UTC): %s\nCommit: %s\nLocal build receipt: %s\n' "$(date -u +'%Y-%m-%dT%H:%M:%SZ')" "$head" "$result"
+}
+xml() { printf '%s' "$1" | sed 's/\&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g'; }
+[[ $# -ge 1 ]] || die 'Usage: ./imac-helper check | install [--open-chatgpt] | status | uninstall'
+command="$1"; shift
+case "$command" in
+  check)
+    [[ $# = 0 ]] || die 'Usage: ./imac-helper check'
+    snapshot "$(pwd -P)"
+    ;;
+  status)
+    [[ $# = 0 ]] || die 'Usage: ./imac-helper status'
+    [[ ! -L "$HOME/Library" && ! -L "$HOME/Library/Application Support" && ! -L "$state" && ! -L "$state/status.txt" && -f "$state/status.txt" ]] ||
+      die "No login status has been recorded."
+    head -c 512 "$state/status.txt"
+    ;;
+  install)
+    mac_account
+    open_browser=no
+    if [[ $# = 1 && "$1" = --open-chatgpt ]]; then open_browser=yes
+    elif [[ $# != 0 ]]; then die 'Usage: ./imac-helper install [--open-chatgpt]'; fi
+    workdir="$(pwd -P)"
+    [[ -n "$(/usr/bin/git -C "$workdir" rev-parse --verify HEAD 2>/dev/null || true)" ]] ||
+      die "Run install from the trusted repository or workspace you want checked."
+    [[ ! -L "$HOME/Library" && ! -L "$HOME/Library/LaunchAgents" ]] || die "Refusing redirected agent directory."
+    [[ ! -e "$agent" && ! -L "$agent" ]] || die "Already set up. Uninstall before reinstalling."
+    private_state
+    mkdir -p "$HOME/Library/LaunchAgents"
+    [[ ! -e "$state/imac-helper" && ! -L "$state/imac-helper" ]] || die "Helper file already present; uninstall first."
+    temp="$(mktemp "$HOME/Library/LaunchAgents/.$label.XXXXXX")"
+    trap 'rm -f "$temp"; rm -f "$state/imac-helper"' EXIT
+    /usr/bin/install -m 700 "$0" "$state/imac-helper"
+    cat > "$temp" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>Label</key><string>$label</string>
+<key>ProgramArguments</key><array>
+<string>$(xml "$state/imac-helper")</string><string>login-check</string>
+<string>$(xml "$workdir")</string><string>$open_browser</string>
+</array>
+<key>RunAtLoad</key><true/>
+</dict></plist>
+EOF
+    /usr/bin/plutil -lint "$temp"
+    /bin/mv -n "$temp" "$agent"
+    [[ ! -e "$temp" ]] || die "Agent file appeared during install. No existing file was replaced."
+    trap - EXIT
+    printf '%s\n' "Installed for your next graphical login. Run ./imac-helper uninstall to remove it."
+    ;;
+  login-check)
+    mac_account
+    [[ $# = 2 && ( "$2" = no || "$2" = yes ) ]] || die "Invalid agent arguments."
+    private_state
+    temp="$(mktemp "$state/.status.XXXXXX")"
+    trap 'rm -f "$temp"' EXIT
+    snapshot "$1" > "$temp"
+    /bin/mv -f "$temp" "$state/status.txt"
+    trap - EXIT
+    if [[ "$2" = yes ]]; then /usr/bin/open 'https://chatgpt.com/'; fi
+    ;;
+  uninstall)
+    [[ $# = 0 ]] || die 'Usage: ./imac-helper uninstall'
+    mac_account
+    [[ ! -L "$HOME/Library" && ! -L "$HOME/Library/LaunchAgents" && ! -L "$HOME/Library/Application Support" && ! -L "$state" ]] ||
+      die "Refusing redirected folders."
+    if /bin/launchctl print "$domain/$label" >/dev/null 2>&1; then
+      /bin/launchctl bootout "$domain/$label" || die "Could not stop the login agent; nothing removed."
+    fi
+    rm -f "$agent" "$state/imac-helper" "$state/status.txt"
+    rmdir "$state" 2>/dev/null || true
+    printf '%s\n' "Removed the helper and its latest status. The tracked workspace was not touched."
+    ;;
+  *) die 'Usage: ./imac-helper check | install [--open-chatgpt] | status | uninstall';;
+esac
