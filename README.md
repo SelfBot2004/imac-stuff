@@ -1,12 +1,16 @@
 # iMac build host
 
-**Latest timing:** 18:00 UK is the progress goal; development continues until 21:30 UK. Begin no new work at cutoff. The separate Digihome fallback stays a conditional one-off.
+**Latest timing:** 18:00 UK is the progress goal; development continues until 21:30 UK. Begin no new work at cutoff.
 
 A small, opt-in user-session helper for a dedicated macOS development account, plus a checklist for using the iMac as a build/test host. Nothing in this repo has been installed on a real iMac. The computer owner's permission is required before installing the helper, changing settings, or enabling remote access. Do not use the owner's normal login.
 
+## Start here
+
+[One-command dry run and optional setup](docs/IMAC_HELPER.md). GitHub’s hosted macOS and Ubuntu checks passed; a real iMac login, wake and reconnect have not been tested.
+
 ## MVP and behaviour
 
-- Provide a dry-run check that reports only whether the dedicated workspace, Git and build tools are available. Do not dump filenames, secrets, machine identifiers or login details.
+- Provide a dry-run check that reports only the workspace’s Git commit and the status of an optional local build receipt. Do not dump filenames, secrets, machine identifiers or login details.
 - Optional per-user LaunchAgent after explicit install: create only its own application data/log directory, run a bounded health check once after login, open ChatGPT only if the user enables it, and exit. No auto-login, root daemon, administrator permission, arbitrary commands from the internet or public listening socket.
 - Provide a disable/uninstall path scoped to its own job. Keep logs local, capped, and free of credentials. A failed start reports the missing requirement rather than repeatedly launching apps.
 - Leave builds on GitHub Actions by default. A connected Mac is an additional lane for local device/emulator work, not a requirement for MobTube.
