@@ -37,4 +37,11 @@ if [[ "$(uname -s)" != Darwin ]]; then
 fi
 if /bin/bash "$helper" check unexpected; then echo 'unexpected CLI acceptance'; exit 1; fi
 [[ -z "$(find "$HOME" -mindepth 1 -print)" ]]
+ready="$(/bin/bash "$helper" readiness)"
+printf '%s\n' "$ready" | grep -Fx "Platform: $(uname -s)"
+printf '%s\n' "$ready" | grep -Fx 'Local build receipt: missing'
+printf '%s\n' "$ready" | grep -Fx 'Local agent file: absent'
+printf '%s\n' "$ready" | grep -Fx 'Remote build access and wake/reconnect: not tested by this command.'
+if /bin/bash "$helper" readiness unexpected; then echo 'unexpected readiness argument'; exit 1; fi
+[[ -z "$(find "$HOME" -mindepth 1 -print)" ]]
 echo 'Dry-run fixture/safety tests passed; native installation was not called.'

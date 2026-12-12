@@ -26,3 +26,21 @@ Apple's [Wake for network access](https://support.apple.com/en-gb/guide/mac-help
 - Install once without browser launch, then run the identical install again. Confirm it reports already configured without replacing the files. Sign out and back in normally, then check `./imac-helper status` for the new timestamp and expected HEAD/receipt.
 - Review **System Settings → General → Login Items & Extensions**, if available on the Mac. Do not change system sharing, account or energy settings as part of this test.
 - Run `./imac-helper uninstall`, sign out and back in, and confirm the status is absent and the check still works manually. A verified hosted plist does not test the real user session.
+
+## One-paste readiness check
+
+Run this from a Terminal in the **owner-approved dedicated account**. Replace the path if the checkout lives elsewhere:
+
+```bash
+cd "$HOME/Projects/imac-stuff" && ./imac-helper readiness
+```
+
+It prints the platform, account suitability, current Git commit and local receipt, whether macOS reports a local graphical session, and whether the per-user agent file is absent, valid or invalid. It does not install, run a build, open a browser, change settings, use the network or check a remote connection. An absent agent is expected before opt-in install. “Standard candidate” does not verify the computer owner's consent.
+
+## Three-stage owned-Mac test
+
+| Stage | What to try with the owner’s permission | Pass criteria / fallback |
+| --- | --- | --- |
+| 1. Awake and signed in | Run readiness in the dedicated standard account with the Mac awake. If you already have a supported connection configured, connect from the intended device and repeat a harmless read-only workspace check. Do not enable remote access or expose ports for this test. | The same intended workspace and commit are visible locally and on the authorised connection. If it fails while awake, use the cloud runner; do not diagnose wake yet. |
+| 2. Sleep and reconnect | With no build running and after the owner agrees, let the Mac sleep normally. Record what the existing connection actually reports. Let the owner wake it locally, then repeat the Stage 1 check. Do not run wake commands or change Energy settings. | Report separately whether the existing connection was reachable asleep and whether it reconnected after local wake. A reconnect only proves reconnect after wake. Treat sleeping as unavailable for unattended builds unless the specific approved setup was demonstrated; cloud is the default fallback. |
+| 3. Restart and graphical login | On an agreed restart, have the owner restart normally. Do not expect the helper before login. The owner signs into the dedicated account normally; if opt-in install was already authorised, check `./imac-helper status` for a new timestamp and rerun Stage 1. | A fresh post-login snapshot and awake reconnect pass. An old timestamp after login is not a pass; cloud covers restart or unattended login gaps. Manual login is required; never enable automatic login. |

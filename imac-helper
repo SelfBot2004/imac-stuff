@@ -102,13 +102,38 @@ install_agent() (
   printf "%s\n" "Installed for your next graphical login. Run ./imac-helper uninstall to remove it."
 )
 
+readiness() {
+  local platform gui="not-checked" local_agent="absent" account="standard-candidate"
+  platform="$(uname -s)"
+  if [[ "$(id -u)" = 0 ]]; then account="root-not-supported";
+  else case " $(id -Gn) " in *" admin "*) account="administrator-not-supported";; esac; fi
+  printf 'Platform: %s\nAccount: %s\n' "$platform" "$account"
+  snapshot "$(pwd -P)"
+  if [[ "$platform" = Darwin ]]; then
+    gui="absent-or-not-readable"
+    if /bin/launchctl print "$domain" >/dev/null 2>&1; then gui="present"; fi
+    if [[ -L "$HOME/Library" || -L "$HOME/Library/LaunchAgents" || -L "$agent" ]]; then
+      local_agent="redirected-not-inspected"
+    elif [[ -f "$agent" ]]; then
+      local_agent="plist-invalid"
+      if validate_plist "$agent" 2>/dev/null; then local_agent="plist-valid"; fi
+    fi
+  fi
+  printf 'Local graphical session: %s\nLocal agent file: %s\n' "$gui" "$local_agent"
+  printf '%s\n' 'Remote build access and wake/reconnect: not tested by this command.'
+}
+
 if [[ "${BASH_SOURCE[0]}" = "$0" ]]; then
-[[ $# -ge 1 ]] || die 'Usage: ./imac-helper check | install [--open-chatgpt] | status | uninstall'
+[[ $# -ge 1 ]] || die 'Usage: ./imac-helper check | readiness | install [--open-chatgpt] | status | uninstall'
 command="$1"; shift
 case "$command" in
   check)
     [[ $# = 0 ]] || die 'Usage: ./imac-helper check'
     snapshot "$(pwd -P)"
+    ;;
+  readiness)
+    [[ $# = 0 ]] || die 'Usage: ./imac-helper readiness'
+    readiness
     ;;
   status)
     [[ $# = 0 ]] || die 'Usage: ./imac-helper status'
@@ -149,7 +174,7 @@ case "$command" in
     rmdir "$state" 2>/dev/null || true
     printf '%s\n' "Removed the helper and its latest status. The tracked workspace was not touched."
     ;;
-  *) die 'Usage: ./imac-helper check | install [--open-chatgpt] | status | uninstall';;
+  *) die 'Usage: ./imac-helper check | readiness | install [--open-chatgpt] | status | uninstall';;
 esac
 
 fi
