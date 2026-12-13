@@ -32,6 +32,40 @@ mv .build-result receipt-target
 printf 'passed %s\n' "$head" > receipt-target
 ln -s receipt-target .build-result
 expect missing
+rm .build-result
+printf '%081d\n' 0 > .build-result
+expect invalid-or-stale
+rm .build-result
+mkfifo .build-result
+# A non-regular receipt must be rejected before any read that could block.
+# Bash 3.2-compatible watchdog for both Linux and macOS smoke runs.
+fifo_out="$sandbox/fifo-result"
+(/bin/bash "$helper" check > "$fifo_out") &
+fifo_pid=$!
+for _ in {1..50}; do
+  if ! kill -0 "$fifo_pid" 2>/dev/null; then break; fi
+  sleep 0.1
+done
+if kill -0 "$fifo_pid" 2>/dev/null; then
+  kill "$fifo_pid"
+  wait "$fifo_pid" || true
+  echo 'The check unexpectedly blocked on a FIFO receipt.'
+  exit 1
+fi
+wait "$fifo_pid"
+grep -Fx 'Local build receipt: missing' "$fifo_out"
+rm .build-result
+printf 'passed %s\n' "$head" > .build-result
+git -c user.name=Smoke -c user.email=smoke@invalid.example -c commit.gpgSign=false commit -q --allow-empty -m New
+head="$(git rev-parse HEAD)"
+expect invalid-or-stale
+rm .build-result
+(
+  cd "$sandbox"
+  no_repo="$(/bin/bash "$helper" check)"
+  printf '%s\n' "$no_repo" | grep -Fx 'Commit: unavailable'
+  printf '%s\n' "$no_repo" | grep -Fx 'Local build receipt: not-a-git-checkout'
+)
 if [[ "$(uname -s)" != Darwin ]]; then
   if /bin/bash "$helper" install; then echo 'unexpected non-macOS install'; exit 1; fi
 fi
